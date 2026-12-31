@@ -2,6 +2,7 @@ local QBCore = exports['qb-core']:GetCoreObject({ 'Functions' })
 local sharedItems = exports['qb-core']:GetShared('Items')
 local robberyBusy = false
 local timeOut = false
+local lootedLockers = {}
 
 -- Functions
 
@@ -119,6 +120,19 @@ local function IsNearPowerStation(coords, dist)
     return false
 end
 
+--- This will mark a locker as looted, every locker can only be looted once while its bank is open
+--- @param bankId string | number
+--- @param lockerId number
+--- @return boolean
+local function LootLocker(bankId, lockerId)
+    local bank = Config.BigBanks[bankId] or Config.SmallBanks[bankId]
+    if not bank['isOpened'] then return false end
+    lootedLockers[bankId] = lootedLockers[bankId] or {}
+    if lootedLockers[bankId][lockerId] then return false end
+    lootedLockers[bankId][lockerId] = true
+    return true
+end
+
 -- Events
 
 RegisterNetEvent('qb-bankrobbery:server:setBankState', function(bankId)
@@ -165,6 +179,7 @@ RegisterNetEvent('qb-bankrobbery:server:recieveItem', function(type, bankId, loc
         if #(GetEntityCoords(GetPlayerPed(src)) - Config.SmallBanks[bankId]['lockers'][lockerId]['coords']) > 2.5 then
             return error(Lang:t('error.event_trigger_wrong', { event = 'qb-bankrobbery:server:receiveItem', extraInfo = ' (smallbank ' .. bankId .. ') ', source = source }))
         end
+        if not LootLocker(bankId, lockerId) then return end
         local itemType = math.random(#Config.RewardTypes)
         local WeaponChance = math.random(1, 50)
         local odd1 = math.random(1, 50)
@@ -197,6 +212,7 @@ RegisterNetEvent('qb-bankrobbery:server:recieveItem', function(type, bankId, loc
         if #(GetEntityCoords(GetPlayerPed(source)) - Config.BigBanks['paleto']['lockers'][lockerId]['coords']) > 2.5 then
             return error(Lang:t('error.event_trigger_wrong', { event = 'qb-bankrobbery:server:receiveItem', extraInfo = ' (paleto) ', source = source }))
         end
+        if not LootLocker('paleto', lockerId) then return end
         local itemType = math.random(#Config.RewardTypes)
         local tierChance = math.random(1, 100)
         local WeaponChance = math.random(1, 10)
@@ -229,6 +245,7 @@ RegisterNetEvent('qb-bankrobbery:server:recieveItem', function(type, bankId, loc
         if #(GetEntityCoords(GetPlayerPed(source)) - Config.BigBanks['pacific']['lockers'][lockerId]['coords']) > 2.5 then
             return error(Lang:t('error.event_trigger_wrong', { event = 'qb-bankrobbery:server:receiveItem', extraInfo = ' (pacific) ', source = source }))
         end
+        if not LootLocker('pacific', lockerId) then return end
         local itemType = math.random(#Config.RewardTypes)
         local WeaponChance = math.random(1, 100)
         local odd1 = math.random(1, 100)
@@ -294,6 +311,8 @@ AddEventHandler('qb-bankrobbery:server:setTimeout', function()
             TriggerClientEvent('qb-bankrobbery:client:ClearTimeoutDoors', -1)
             Config.BigBanks['paleto']['isOpened'] = false
             Config.BigBanks['pacific']['isOpened'] = false
+            lootedLockers['paleto'] = nil
+            lootedLockers['pacific'] = nil
             timeOut = false
             robberyBusy = false
             Config.OnRobberyTimeoutEnd('paleto')
@@ -312,6 +331,8 @@ AddEventHandler('qb-bankrobbery:server:SetSmallBankTimeout', function(bankId)
                 Config.SmallBanks[bankId]['lockers'][k]['isBusy'] = false
             end
             TriggerClientEvent('qb-bankrobbery:client:ResetFleecaLockers', -1, bankId)
+            Config.SmallBanks[bankId]['isOpened'] = false
+            lootedLockers[bankId] = nil
             timeOut = false
             robberyBusy = false
             Config.OnRobberyTimeoutEnd(bankId)
